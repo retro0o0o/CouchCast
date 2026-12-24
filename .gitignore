@@ -1,0 +1,14 @@
+# Build output
+pc/bin/
+pc/obj/
+tests/bin/
+tests/obj/
+tv/build/
+*.exe
+*.apk
+*.idsig
+
+# App-signing key: never publish this
+tv/keystore/
+*.jks
+*.keystore
