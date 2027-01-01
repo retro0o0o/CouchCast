@@ -42,6 +42,20 @@ if (args.Length > 1 && args[1] == "ui")
     St(7.4, false, 0); Shot("3-movie"); w.Invoke(() => ((Button)F("play")!).PerformClick()); Check("pause button reaches the TV", Wait(() => { lock (ft.Control) return ft.Control.Any(j => (string?)j["t"] == "pause" && (bool)j["on"]!); }, 2000)); St(7.4, true, 0); Shot("4-paused");
     int n0 = ft.Sessions.Count; w.Invoke(() => ((Button)F("fwd")!).PerformClick()); Check("skip button", Wait(() => ft.Sessions.Count > n0 && ft.Sessions[^1].Info != null && Math.Abs((long)ft.Sessions[^1].Info!["start"]! - 17400000) < 300000, 4000));
     w.Invoke(() => { ((Pick)F("subs")!).SetIndex(1); typeof(MainForm).GetMethod("LoadSubs", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(w, [cs.Movie!, ((Pick)F("subs")!).SelectedItem!]); }); Check("subtitles reach the TV", Wait(() => { lock (ft.Control) return ft.Control.Any(j => (string?)j["t"] == "subs" && ((System.Text.Json.Nodes.JsonArray)j["cues"]!).Count == 2); }, 5000));
+    // A subtitle file with another name in another folder, through the real menu entry and the real Windows file dialog.
+    int CueMsgs(int n) { lock (ft.Control) return ft.Control.Count(j => (string?)j["t"] == "subs" && ((System.Text.Json.Nodes.JsonArray)j["cues"]!).Count == n); }
+    var other = Path.GetFullPath(Path.Combine(dir, "other folder")); Directory.CreateDirectory(other); var ext = Path.Combine(other, "Totally different & name.srt");
+    File.WriteAllText(ext, string.Concat(Enumerable.Range(0, 2500).Select(i => $"{i + 1}\r\n{i / 1200:00}:{i / 20 % 60:00}:{i * 3 % 60:00},000 --> {i / 1200:00}:{i / 20 % 60:00}:{i * 3 % 60 + 2:00},500\r\nLine {i}, caf\u00e9 \u0633\u0644\u0627\u0645\r\n\r\n")));
+    var sb = (Pick)F("subs")!; var menu = (ContextMenuStrip)typeof(Pick).GetField("menu", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(sb)!;
+    int had = sb.Items.Count; w.Invoke(() => sb.PerformClick()); Thread.Sleep(300); w.Invoke(() => { using var b = new Bitmap(menu.Width, menu.Height); menu.DrawToBitmap(b, new Rectangle(Point.Empty, b.Size)); b.Save(Path.Combine(dir, "ui-6-menu.png")); });
+    w.BeginInvoke(() => { var x = menu.Items[^1]; menu.Close(); x.PerformClick(); });
+    nint dlg = 0; Check("subtitle dialog opens", Wait(() => (dlg = W32.FindWindow("#32770", "Choose a subtitle file")) != 0, 8000)); Thread.Sleep(1200);
+    W32.SendMessage(W32.GetDlgItem(dlg, 1148), 0x000C, 0, ext); W32.PostMessage(dlg, 0x0111, 1, 0);
+    Check("separate subtitle file reaches the TV", Wait(() => CueMsgs(2500) == 1, 8000), sb.Text); Shot("7-attached");
+    var sent = ft.Control.Last(j => (string?)j["t"] == "subs")["cues"]![1]!; Check("its text and time are right", (string?)sent[2] == "Line 1, caf\u00e9 \u0633\u0644\u0627\u0645" && (long)sent[0]! == 3000000, sent.ToJsonString());
+    void Attach(string f) => w!.Invoke(() => typeof(MainForm).GetMethod("AttachSubs", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(w, [f]));
+    Attach(ext); Check("same file again isn't listed twice", Wait(() => CueMsgs(2500) == 2, 4000) && sb.Items.Count == had + 1);
+    var junk = Path.Combine(other, "junk.srt"); File.WriteAllText(junk, "not subtitles"); Attach(junk); Check("a wrong file is explained", Wait(() => ((Label)F("status")!).Text.StartsWith("No subtitles"), 4000) && cs.Mode == Mode.Movie);
     n0 = ft.Sessions.Count; w.Invoke(() => { ((CheckBox)F("mute")!).Checked = false; ((Button)F("screen")!).PerformClick(); }); Check("screen button", Wait(() => ft.Sessions.Count > n0 && ft.Sessions[^1].Info != null, 6000)); St(0, false, 190); Shot("5-screen");
     w.Invoke(() => ((Button)F("stopScreen")!).PerformClick()); Check("stop button", Wait(() => cs.Mode == Mode.Idle, 5000)); w.Invoke(w.Close); Check("closes", th.Join(6000)); return fail;
 }
@@ -97,3 +111,11 @@ if (la.Count > 1) { var span = (la[^1].pts - la[0].pts) / 1e6; var got = la.Take
 if (lv.Count > 0) { Console.WriteLine("  lag ms each 12th: " + string.Join(" ", lv.Where((_, i) => i % 12 == 0).Select(p => (p.at - p.pts) / 1000))); Console.WriteLine("  frame pts steps ms: " + string.Join(" ", lv.Skip(100).Take(30).Zip(lv.Skip(101), (x, y) => (y.pts - x.pts) / 1000))); }
 for (int i = 1; i < la.Count; i++) { long e = la[i - 1].pts + la[i - 1].len * 250000L / (int)L.Info!["audio"]!["rate"]!; if (Math.Abs(la[i].pts - e) > 2000) Console.WriteLine($"  sound jump at piece {i}: {(la[i].pts - e) / 1000} ms"); }
 cast.Dispose(); Console.WriteLine(fail == 0 ? "ALL PASSED" : $"{fail} FAILED"); return fail;
+
+static class W32
+{
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern nint FindWindow(string c, string t);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern nint GetDlgItem(nint h, int id);
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern nint SendMessage(nint h, uint m, nint w, string l);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool PostMessage(nint h, uint m, nint w, nint l);
+}
