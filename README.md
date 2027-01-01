@@ -33,7 +33,7 @@ After that, the laptop connects by itself whenever CouchCast is open on both.
 - **Play a movie:** choose a file or drop it on the window. MKV, MP4, AVI and most other formats work. H.264 and HEVC are sent untouched if the TV can play them; anything else is converted while it plays.
 - **Keys on the laptop:** Space pauses, Left / Right skip 10 seconds, Up / Down change the TV volume.
 - **TV remote:** OK pauses, Left / Right skip, Back stops.
-- **Sound tracks and subtitles:** switch between them while the movie plays. Text subtitles inside the movie work, and so do `.srt` files with the same name next to it.
+- **Sound tracks and subtitles:** switch between them while the movie plays. Text subtitles inside the movie work, and so do `.srt` files. One with the same name next to the movie is listed by itself; for any other, press **Subtitles**, then **Choose a subtitle file...**, or drop it on the window while the movie plays.
 - **Continue watching:** CouchCast remembers where you stopped.
 - **Show laptop screen:** mirrors everything, with sound. The laptop can mute itself meanwhile.
 - If the Wi-Fi drops for a moment, it reconnects and carries on from the same place.
