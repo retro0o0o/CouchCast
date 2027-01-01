@@ -10,7 +10,7 @@ public sealed class MainForm : Form
     readonly BlockingCollection<Action> work = new();
     readonly System.Windows.Forms.Timer tick = new() { Interval = 250 };
 
-    readonly Pick tvs = new("", Look.Screen), audio = new("Sound", Look.Note), subs = new("Subtitles", Look.Subs);
+    readonly Pick tvs = new("", Look.Screen), audio = new("Sound", Look.Note), subs = new("Subtitles", Look.Subs) { Extra = "Choose a subtitle file..." };
     readonly Btn connect = new("Connect"), open = new("Play a movie", Look.Movie, Shape.Tile) { Sub = "In original quality" }, screen = new("Show laptop screen", Look.Screen, Shape.Tile) { Sub = "Mirror everything" };
     readonly Btn back = new("10 s", Look.Rewind) { AccessibleName = "Back 10 seconds" }, play = new("Pause", Look.Pause, Shape.Round), fwd = new("10 s", Look.Forward) { AccessibleName = "Forward 10 seconds" };
     readonly Btn stop = new("Stop", Look.Stop), stopScreen = new("Stop showing", Look.Stop);
@@ -76,9 +76,10 @@ public sealed class MainForm : Form
         mute.CheckedChanged += (_, _) => { cfg.MuteLaptop = mute.Checked; cfg.Save(); };
         audio.Picked += () => { int i = audio.GetIndex(); if (!filling && i >= 0 && cast.Mode == Mode.Movie) Do(() => cast.SetAudio(i)); };
         subs.Picked += () => { if (!filling && cast.Movie != null) LoadSubs(cast.Movie, subs.SelectedItem as SubChoice); };
+        subs.ExtraPicked += PickSubs;
         DragEnter += (_, e) => { bool ok = cast.Connected && e.Data!.GetDataPresent(DataFormats.FileDrop); e.Effect = ok ? DragDropEffects.Copy : DragDropEffects.None; Glow(ok); };
         DragLeave += (_, _) => Glow(false);
-        DragDrop += (_, e) => { Glow(false); if (e.Data!.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } f) Play(f[0]); };
+        DragDrop += (_, e) => { Glow(false); if (e.Data!.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } f) { if (IsSrt(f[0])) AttachSubs(f[0]); else Play(f[0]); } };
 
         cast.Changed += () => Ui(Sync);
         cast.Message += m => Ui(() => { note = m; Sync(); });
@@ -201,6 +202,24 @@ public sealed class MainForm : Form
         finally { filling = false; Sync(); }
     }
 
+    static bool IsSrt(string f) => f.EndsWith(".srt", StringComparison.OrdinalIgnoreCase);
+
+    void PickSubs()
+    {
+        if (cast.Movie is not { } m) return;
+        using var d = new OpenFileDialog { Title = "Choose a subtitle file", Filter = "Subtitles (*.srt)|*.srt", InitialDirectory = Path.GetDirectoryName(m.Path) ?? "" };
+        if (d.ShowDialog(this) == DialogResult.OK && cast.Movie == m) AttachSubs(d.FileName);
+    }
+
+    /// <summary>Uses a subtitle file from anywhere, whatever its name, for the movie that is playing.</summary>
+    void AttachSubs(string file)
+    {
+        if (cast.Mode != Mode.Movie) { note = "Play the movie first, then add its subtitles."; Sync(); return; }
+        int i = subs.Items.FindIndex(x => string.Equals((x as SubChoice)?.File, file, StringComparison.OrdinalIgnoreCase));
+        if (i < 0) { i = subs.Items.Count; subs.Items.Add(new SubChoice(Path.GetFileName(file), file, 0)); }
+        subs.SetIndex(i); LoadSubs(cast.Movie!, (SubChoice)subs.Items[i]);
+    }
+
     CancellationTokenSource? subJob;
     async void LoadSubs(MediaInfo m, SubChoice? c)
     {
@@ -211,7 +230,7 @@ public sealed class MainForm : Form
         {
             var cues = await Task.Run(() => c.File != null ? Ff.ParseSrt(ReadText(c.File)) : Ff.LoadSubs(m.Path, c.Stream, job.Token));
             if (job.IsCancellationRequested || cast.Movie != m) return;
-            note = cues.Count == 0 ? "Those subtitles are empty." : ""; Do(() => cast.SetSubs(cues));
+            note = cues.Count == 0 ? "No subtitles were found in there." : ""; Do(() => cast.SetSubs(cues));
         }
         catch (Exception e) { note = e.Message; }
         Sync();
@@ -261,7 +280,7 @@ public sealed class MainForm : Form
         {
             Say(title, Path.GetFileNameWithoutExtension(cast.Movie!.Path));
             Say(info, cast.Buffering ? "Loading..." : (cast.Paused ? "Paused  -  " : "") + (cast.SendingOriginal ? "Original quality" : "Converted for the TV") + (cast.Movie.Height > 0 ? $"  -  {cast.Movie.Width}x{cast.Movie.Height}" : ""));
-            audio.Enabled = audio.Items.Count > 1; subs.Enabled = subs.Items.Count > 1; audio.Refill(); subs.Refill();
+            audio.Enabled = audio.Items.Count > 1; subs.Enabled = true; audio.Refill(); subs.Refill();
             play.Set(cast.Paused ? "Play" : "Pause", cast.Paused ? Look.Play : Look.Pause); ShowTime(cast.Position);
         }
         else

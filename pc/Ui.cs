@@ -105,6 +105,8 @@ sealed class Pick : Btn
     public readonly List<object> Items = new();
     int index = -1; readonly string caption; readonly ContextMenuStrip menu = new() { Renderer = new DarkMenu(), ShowImageMargin = false, ShowCheckMargin = true, Font = new Font("Segoe UI", 10), ForeColor = Color.White };
     public event Action? Picked;
+    /// <summary>An optional last entry that does something instead of selecting an item.</summary>
+    public string Extra = ""; public event Action? ExtraPicked;
     public bool DroppedDown => menu.Visible;
     public object? SelectedItem => index >= 0 && index < Items.Count ? Items[index] : null;
     public int GetIndex() => index;
@@ -118,6 +120,11 @@ sealed class Pick : Btn
         {
             int n = i; menu.Items.Add(new ToolStripMenuItem(Items[i].ToString()!.Replace("&", "&&"), null, (_, _) => { if (n != index) { SetIndex(n); Picked?.Invoke(); } }) { Checked = i == index, ForeColor = Color.White, Padding = new Padding(0, 4, 0, 4) });
         }
+        if (Extra != "")
+        {
+            if (Items.Count > 0) menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(new ToolStripMenuItem(Extra, null, (_, _) => ExtraPicked?.Invoke()) { ForeColor = Color.White, Padding = new Padding(0, 4, 0, 4) });
+        }
         menu.Show(this, new Point(0, Height + 2));
     }
     protected override void Dispose(bool d) { if (d) menu.Dispose(); base.Dispose(d); }
@@ -128,7 +135,7 @@ sealed class Pick : Btn
         sealed class Colors : ProfessionalColorTable
         {
             public override Color ToolStripDropDownBackground => Look.Raised; public override Color ImageMarginGradientBegin => Look.Raised; public override Color ImageMarginGradientMiddle => Look.Raised; public override Color ImageMarginGradientEnd => Look.Raised;
-            public override Color MenuItemSelected => Look.RaisedHot; public override Color MenuItemBorder => Look.RaisedHot; public override Color MenuBorder => Look.Line;
+            public override Color MenuItemSelected => Look.RaisedHot; public override Color MenuItemBorder => Look.RaisedHot; public override Color MenuBorder => Look.Line; public override Color SeparatorDark => Look.Line; public override Color SeparatorLight => Look.Raised;
         }
     }
 }
